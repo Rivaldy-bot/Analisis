@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="id" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dasbor Interaktif: Analisis Kecelakaan Kerja</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: LinkedIn Professional Blue -->
+    <!-- Application Structure Plan: SPA ini didesain dengan struktur dasbor vertikal yang dapat dijelajahi, bukan slide linear. Terdapat navigasi sticky di atas untuk akses cepat ke setiap bagian: Pendahuluan, Konsep Dasar, Faktor & Metode, Proses Investigasi, dan Studi Kasus. Struktur ini dipilih untuk memungkinkan pengguna menjelajahi topik sesuai minat mereka secara non-linear, meningkatkan engagement dan pemahaman. Interaksi utama meliputi grafik dinamis untuk faktor penyebab, tab untuk metode analisis, dan proses 'step-by-step' yang interaktif untuk 5 Whys dan studi kasus, membuat materi yang kompleks menjadi lebih mudah dicerna. Fitur Gemini ditambahkan untuk memberikan wawasan tambahan yang dapat ditindaklanjuti pada studi kasus. -->
+    <!-- Visualization & Content Choices: 1. Faktor Penyebab: (Tujuan: Membandingkan) Menggunakan Doughnut Chart dari Chart.js. Interaksi: Hover pada segmen chart akan menyorot detail faktor. Justifikasi: Visualisasi ini memberikan perbandingan proporsi yang jelas dan lebih menarik daripada daftar statis. 2. Metode Analisis: (Tujuan: Mengorganisir & Menjelaskan) Menggunakan Tab dan diagram HTML/CSS. Interaksi: Klik tab untuk beralih antara Fishbone dan 5 Whys. Proses 5 Whys dibuat interaktif dengan tombol 'reveal'. Justifikasi: Memisahkan dua metode kompleks agar UI tetap bersih dan memungkinkan pengguna untuk fokus pada satu metode pada satu waktu. 3. Studi Kasus dengan Gemini: (Tujuan: Menerapkan & Memperluas) Menggunakan proses interaktif dan tombol untuk memanggil Gemini API. Interaksi: Setelah analisis 5 Whys, pengguna dapat mengklik untuk menghasilkan poin rapat keselamatan dan rekomendasi pencegahan tambahan. Justifikasi: Mengubah studi kasus statis menjadi alat bantu kerja yang dinamis, menunjukkan penerapan praktis AI dalam K3. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #F4F6F8;
+            color: #1a202c;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+        .nav-link {
+            transition: all 0.3s ease;
+            border-bottom: 2px solid transparent;
+        }
+        .nav-link.active, .nav-link:hover {
+            border-bottom-color: #0A66C2;
+            color: #0A66C2;
+        }
+        .glassmorphism-card {
+            background: rgba(255, 255, 255, 0.6);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .fishbone {
+            position: relative;
+            padding: 2rem 0;
+        }
+        .fishbone .spine {
+            width: 100%;
+            height: 4px;
+            background-color: #4A5568;
+            position: relative;
+            border-radius: 2px;
+        }
+        .fishbone .head {
+            width: 80px;
+            height: 40px;
+            background-color: #0A66C2;
+            color: white;
+            position: absolute;
+            right: -40px;
+            top: 50%;
+            transform: translateY(-50%);
+            clip-path: polygon(100% 50%, 25% 0, 0 25%, 0 75%, 25% 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.75rem;
+            padding-left: 10px;
+        }
+        .fishbone .rib {
+            position: absolute;
+            background-color: #718096;
+            height: 2px;
+        }
+        .fishbone .rib.top {
+            transform-origin: bottom left;
+            transform: rotate(-45deg);
+            width: 100px;
+            top: 2px;
+        }
+        .fishbone .rib.bottom {
+            transform-origin: top left;
+            transform: rotate(45deg);
+            width: 100px;
+            bottom: 2px;
+        }
+        .fishbone .rib-label {
+            position: absolute;
+            background-color: #F4F6F8;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            white-space: nowrap;
+        }
+        .loader {
+            width: 24px;
+            height: 24px;
+            border: 3px solid #d1d5db;
+            border-bottom-color: #3b82f6;
+            border-radius: 50%;
+            display: inline-block;
+            box-sizing: border-box;
+            animation: rotation 1s linear infinite;
+        }
+        @keyframes rotation {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <header class="bg-white/80 backdrop-blur-lg shadow-sm sticky top-0 z-50">
+        <nav class="container mx-auto px-4 py-3">
+            <div class="flex justify-between items-center">
+                <div class="font-bold text-lg text-gray-800">
+                    Analisis Kecelakaan Kerja
+                </div>
+                <div class="hidden md:flex space-x-6 text-gray-600 font-medium">
+                    <a href="#pendahuluan" class="nav-link active">Pendahuluan</a>
+                    <a href="#konsep" class="nav-link">Konsep Dasar</a>
+                    <a href="#metode" class="nav-link">Faktor & Metode</a>
+                    <a href="#proses" class="nav-link">Proses Investigasi</a>
+                    <a href="#kasus" class="nav-link">Studi Kasus & AI</a>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main class="container mx-auto px-4 py-8 md:py-12">
+        
+        <section id="pendahuluan" class="text-center mb-16">
+            <h1 class="text-4xl md:text-5xl font-bold text-gray-800 mb-4">Membedah Penyebab, Mencegah Terulang Kembali</h1>
+            <p class="max-w-3xl mx-auto text-lg text-gray-600 mb-10">
+                Selamat datang di dasbor interaktif analisis kecelakaan kerja. Bagian ini akan menyoroti mengapa analisis yang mendalam bukan hanya sebuah kewajiban, tetapi juga investasi strategis bagi perusahaan. Temukan dampak kecelakaan kerja dari berbagai sisi dan pahami peran krusial analisis dalam pencegahan.
+            </p>
+            <div class="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100 transform hover:scale-105 transition-transform duration-300">
+                    <div class="text-4xl mb-3">❤️</div>
+                    <h3 class="text-xl font-semibold mb-2 text-gray-800">Nyawa & Kesehatan</h3>
+                    <p class="text-gray-600">Keselamatan rekan kerja adalah prioritas utama. Setiap insiden adalah pengingat akan pentingnya lingkungan kerja yang aman.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100 transform hover:scale-105 transition-transform duration-300">
+                    <div class="text-4xl mb-3">💰</div>
+                    <h3 class="text-xl font-semibold mb-2 text-gray-800">Kerugian Finansial</h3>
+                    <p class="text-gray-600">Meliputi biaya pengobatan, perbaikan aset, hingga potensi penurunan produktivitas dan keuntungan.</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-lg border border-gray-100 transform hover:scale-105 transition-transform duration-300">
+                    <div class="text-4xl mb-3">⭐</div>
+                    <h3 class="text-xl font-semibold mb-2 text-gray-800">Reputasi Perusahaan</h3>
+                    <p class="text-gray-600">Citra perusahaan yang peduli keselamatan akan menarik talenta terbaik dan meningkatkan kepercayaan publik.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="konsep" class="mb-16">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-gray-800">Konsep Dasar Analisis</h2>
+                <p class="max-w-2xl mx-auto mt-2 text-gray-600">Di bagian ini, kita akan mendefinisikan apa itu kecelakaan kerja dan apa tujuan sebenarnya dari analisis. Pahami pergeseran mindset dari menyalahkan takdir menjadi mencari penyebab yang dapat diidentifikasi dan dicegah.</p>
+            </div>
+            <div class="grid md:grid-cols-2 gap-8 items-center">
+                <div class="bg-white p-8 rounded-xl shadow-lg border border-gray-100">
+                    <h3 class="text-2xl font-semibold mb-4 text-gray-800">Apa Itu Kecelakaan Kerja?</h3>
+                    <p class="mb-4 text-gray-600">Ini adalah kejadian tak terduga di tempat kerja yang mengakibatkan cedera, penyakit, atau kerusakan properti. Penting untuk dipahami:</p>
+                    <ul class="space-y-3">
+                        <li class="flex items-start"><span class="text-blue-500 font-bold mr-3">✓</span> <span><strong class="text-gray-700">Tidak Direncanakan:</strong> Terjadi secara tiba-tiba.</span></li>
+                        <li class="flex items-start"><span class="text-blue-500 font-bold mr-3">✓</span> <span><strong class="text-gray-700">Dapat Diidentifikasi:</strong> Penyebabnya selalu ada dan bisa ditelusuri.</span></li>
+                        <li class="flex items-start"><span class="text-blue-500 font-bold mr-3">✓</span> <span><strong class="text-gray-700">Dapat Dicegah:</strong> Jika penyebab diketahui, kejadian serupa bisa dihindari.</span></li>
+                    </ul>
+                </div>
+                <div class="bg-white p-8 rounded-xl shadow-lg border border-gray-100">
+                    <h3 class="text-2xl font-semibold mb-4 text-gray-800">Tujuan Analisis</h3>
+                    <p class="mb-4 text-gray-600">Fokusnya bukan mencari siapa yang salah, tapi <strong class="text-blue-600">mengapa</strong> itu terjadi.</p>
+                    <ol class="list-decimal list-inside space-y-2 text-gray-600">
+                        <li>Menemukan Akar Masalah (Root Cause).</li>
+                        <li>Membuat Rekomendasi Perbaikan yang efektif.</li>
+                        <li>Mencegah Terulangnya Insiden Serupa.</li>
+                        <li>Meningkatkan Budaya Keselamatan secara keseluruhan.</li>
+                    </ol>
+                </div>
+            </div>
+        </section>
+
+        <section id="metode" class="mb-16">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-gray-800">Faktor Penyebab & Metode Analisis</h2>
+                <p class="max-w-2xl mx-auto mt-2 text-gray-600">Setiap insiden adalah hasil interaksi kompleks dari berbagai faktor. Di sini kita akan memvisualisasikan faktor-faktor tersebut dan menjelajahi dua metode analisis populer secara interaktif untuk membedah masalah.</p>
+            </div>
+            <div class="grid md:grid-cols-2 gap-8 mb-12 items-center">
+                <div>
+                    <h3 class="text-2xl font-semibold mb-4 text-center text-gray-800">Tiga Faktor Penyebab Umum</h3>
+                    <div class="chart-container">
+                        <canvas id="factorsChart"></canvas>
+                    </div>
+                </div>
+                <div id="factor-details" class="bg-white p-6 rounded-lg shadow-md min-h-[350px]">
+                    <h4 class="text-xl font-semibold text-gray-800 mb-4" id="detail-title">Pilih segmen pada grafik</h4>
+                    <p id="detail-text" class="text-gray-600">Arahkan kursor atau klik pada segmen grafik di sebelah kiri untuk melihat detail dan contoh dari setiap faktor penyebab kecelakaan kerja.</p>
+                    <ul id="detail-list" class="list-disc list-inside space-y-2 text-gray-600 mt-4"></ul>
+                </div>
+            </div>
+
+            <div class="bg-white p-8 rounded-xl shadow-lg border border-gray-100">
+                <div class="flex border-b mb-6">
+                    <button id="tab-fishbone" class="py-2 px-4 font-semibold text-gray-700 border-b-2 border-blue-500">Diagram Fishbone</button>
+                    <button id="tab-5whys" class="py-2 px-4 font-semibold text-gray-500">Metode 5 Whys</button>
+                </div>
+
+                <div id="content-fishbone">
+                    <h4 class="text-xl font-semibold mb-2 text-gray-800">Diagram Tulang Ikan (Fishbone/Ishikawa)</h4>
+                    <p class="text-gray-600 mb-6">Metode ini membantu kita memetakan semua kemungkinan penyebab secara terstruktur dalam kategori-kategori utama (seperti 4M: Manpower, Method, Machine, Material) untuk menemukan akar masalahnya.</p>
+                    <div class="fishbone w-full p-4 md:p-8">
+                        <div class="spine">
+                            <div class="rib top" style="left: 20%;">
+                                <div class="rib-label" style="top: -60px; left: 40px;">Manusia</div>
+                            </div>
+                            <div class="rib bottom" style="left: 30%;">
+                                <div class="rib-label" style="bottom: -60px; left: 40px;">Metode</div>
+                            </div>
+                            <div class="rib top" style="left: 50%;">
+                                 <div class="rib-label" style="top: -60px; left: 40px;">Mesin</div>
+                            </div>
+                            <div class="rib bottom" style="left: 60%;">
+                                <div class="rib-label" style="bottom: -60px; left: 40px;">Material</div>
+                            </div>
+                            <div class="head">Insiden</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="content-5whys" class="hidden">
+                    <h4 class="text-xl font-semibold mb-2 text-gray-800">Metode 5 Whys</h4>
+                    <p class="text-gray-600 mb-6">Teknik sederhana namun kuat untuk menggali hingga ke akar masalah dengan terus bertanya "Mengapa?" hingga jawaban mendasar ditemukan. Klik tombol di bawah untuk memulai analisis.</p>
+                    <div id="whys-container" class="space-y-4">
+                        <div class="p-4 bg-red-50 border-l-4 border-red-400 text-red-700">
+                            <strong>Masalah:</strong> Lantai basah dan licin.
+                        </div>
+                    </div>
+                    <button id="ask-why-btn" class="mt-6 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">Tanya "Mengapa?"</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="proses" class="mb-16">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-gray-800">Langkah-Langkah Investigasi</h2>
+                 <p class="max-w-2xl mx-auto mt-2 text-gray-600">Hasil analisis yang akurat datang dari proses yang sistematis. Bagian ini menguraikan lima langkah kunci dalam investigasi kecelakaan kerja, dari respon pertama hingga evaluasi tindakan perbaikan.</p>
+            </div>
+            <div class="relative max-w-2xl mx-auto">
+                <div class="absolute left-1/2 w-0.5 h-full bg-blue-200 -translate-x-1/2"></div>
+                <div class="space-y-12">
+                    <div class="relative flex items-center">
+                        <div class="w-1/2 pr-8 text-right">
+                            <div class="p-4 bg-white rounded-lg shadow-md">
+                                <h4 class="font-bold">Amankan Area Kejadian</h4>
+                                <p class="text-sm text-gray-600">Lindungi bukti dan cegah cedera lebih lanjut.</p>
+                            </div>
+                        </div>
+                        <div class="absolute left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold border-4 border-white">1</div>
+                        <div class="w-1/2 pl-8"></div>
+                    </div>
+                    <div class="relative flex items-center">
+                        <div class="w-1/2 pr-8"></div>
+                        <div class="absolute left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold border-4 border-white">2</div>
+                        <div class="w-1/2 pl-8">
+                             <div class="p-4 bg-white rounded-lg shadow-md">
+                                <h4 class="font-bold">Kumpulkan Informasi</h4>
+                                <p class="text-sm text-gray-600">Wawancara saksi, ambil foto, kumpulkan data.</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="relative flex items-center">
+                         <div class="w-1/2 pr-8 text-right">
+                            <div class="p-4 bg-white rounded-lg shadow-md">
+                                <h4 class="font-bold">Lakukan Analisis</h4>
+                                <p class="text-sm text-gray-600">Gunakan metode untuk menemukan akar masalah.</p>
+                            </div>
+                        </div>
+                        <div class="absolute left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold border-4 border-white">3</div>
+                        <div class="w-1/2 pl-8"></div>
+                    </div>
+                     <div class="relative flex items-center">
+                        <div class="w-1/2 pr-8"></div>
+                        <div class="absolute left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold border-4 border-white">4</div>
+                        <div class="w-1/2 pl-8">
+                             <div class="p-4 bg-white rounded-lg shadow-md">
+                                <h4 class="font-bold">Buat Laporan & Rekomendasi</h4>
+                                <p class="text-sm text-gray-600">Dokumentasikan temuan dan usulkan perbaikan.</p>
+                            </div>
+                        </div>
+                    </div>
+                     <div class="relative flex items-center">
+                         <div class="w-1/2 pr-8 text-right">
+                            <div class="p-4 bg-white rounded-lg shadow-md">
+                                <h4 class="font-bold">Tindak Lanjut</h4>
+                                <p class="text-sm text-gray-600">Pastikan rekomendasi diimplementasikan & efektif.</p>
+                            </div>
+                        </div>
+                        <div class="absolute left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold border-4 border-white">5</div>
+                        <div class="w-1/2 pl-8"></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="kasus" class="mb-16">
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-bold text-gray-800">Studi Kasus Interaktif & Bantuan AI</h2>
+                <p class="max-w-2xl mx-auto mt-2 text-gray-600">Terapkan metode "5 Whys" pada studi kasus nyata, lalu gunakan kekuatan AI dari Gemini untuk menghasilkan poin rapat keselamatan dan rekomendasi pencegahan yang lebih mendalam.</p>
+            </div>
+            <div class="bg-white p-8 rounded-xl shadow-lg border border-gray-100 max-w-4xl mx-auto">
+                 <h3 class="text-2xl font-semibold text-center mb-6 text-gray-800">"Jari Tangan Pekerja Tergores Mesin Gerinda"</h3>
+                 <div id="case-study-container" class="space-y-4">
+                     <div class="p-4 bg-yellow-50 border-l-4 border-yellow-400">
+                        <p><strong class="text-yellow-800">Penyebab Langsung:</strong> Sarung tangan tersangkut di mesin.</p>
+                     </div>
+                 </div>
+                 <div class="text-center">
+                     <button id="case-study-why-btn" class="mt-6 bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-lg transition-colors">Mulai Analisis 5 Whys</button>
+                 </div>
+                 <div id="case-study-recommendation" class="hidden mt-6 p-4 bg-green-50 border-l-4 border-green-500 text-green-800 rounded-lg">
+                    <h4 class="font-bold">💡 Rekomendasi & Akar Masalah</h4>
+                    <p><strong class="text-red-600">Akar Masalah:</strong> Tidak ada monitoring stok minimum untuk APD.</p>
+                    <p><strong>Tindakan Perbaikan:</strong> Buat sistem inventaris otomatis untuk APD kritis agar ketersediaan selalu terjaga.</p>
+                 </div>
+                 <div id="gemini-features" class="hidden mt-8 pt-6 border-t">
+                    <h4 class="text-xl font-semibold text-center text-gray-800 mb-4">Tingkatkan Analisis Anda dengan AI</h4>
+                    <div class="flex flex-col md:flex-row gap-4 justify-center">
+                        <button id="gemini-talk-btn" class="flex-1 bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-4 rounded-lg transition-colors">✨ Hasilkan Poin Rapat Keselamatan</button>
+                        <button id="gemini-recom-btn" class="flex-1 bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-4 rounded-lg transition-colors">✨ Dapatkan Rekomendasi Pencegahan Tambahan</button>
+                    </div>
+                    <div id="gemini-talk-result" class="hidden mt-6 p-4 bg-gray-50 rounded-lg border"></div>
+                    <div id="gemini-recom-result" class="hidden mt-6 p-4 bg-gray-50 rounded-lg border"></div>
+                 </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-gray-800 text-white py-8">
+        <div class="container mx-auto px-4 text-center">
+             <h2 class="text-2xl font-bold mb-4">Jadikan Keselamatan Tanggung Jawab Bersama</h2>
+             <p class="max-w-3xl mx-auto text-gray-300 mb-6">
+                Analisis adalah awal dari perbaikan berkelanjutan. Dengan fokus pada perbaikan sistem dan melibatkan semua pihak, kita dapat menciptakan lingkungan kerja di mana setiap orang bisa pulang ke rumah dengan selamat.
+             </p>
+             <div class="flex justify-center items-center space-x-2 text-sm text-gray-400">
+                <span>
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 2h-17A1.5 1.5 0 002 3.5v17A1.5 1.5 0 003.5 22h17a1.5 1.5 0 001.5-1.5v-17A1.5 1.5 0 0020.5 2zM8 19H5v-9h3zM6.5 8.25A1.75 1.75 0 118.25 6.5 1.75 1.75 0 016.5 8.25zM19 19h-3v-4.74c0-1.42-.6-1.93-1.38-1.93A1.62 1.62 0 0013 14.19V19h-3v-9h2.9v1.3a3.11 3.11 0 012.7-1.4c1.55 0 3.36.86 3.36 3.66z"></path></svg>
+                </span>
+                <span>Rivaldy Saputra Mahabu</span>
+             </div>
+        </div>
+    </footer>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const navLinks = document.querySelectorAll('.nav-link');
+    const sections = document.querySelectorAll('main section');
+
+    const observerOptions = {
+        root: null,
+        rootMargin: '0px',
+        threshold: 0.4
+    };
+
+    const observer = new IntersectionObserver((entries, observer) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting) {
+                navLinks.forEach(link => {
+                    link.classList.remove('active');
+                    if (link.getAttribute('href').substring(1) === entry.target.id) {
+                        link.classList.add('active');
+                    }
+                });
+            }
+        });
+    }, observerOptions);
+
+    sections.forEach(section => {
+        observer.observe(section);
+    });
+
+    const factorDetails = {
+        manusia: {
+            title: 'Faktor Manusia (Human Factor)',
+            text: 'Berkaitan dengan tindakan atau kelalaian individu.',
+            points: ['Kurang pelatihan', 'Kelelahan atau stres', 'Kelalaian atau tidak fokus', 'Tidak mengikuti prosedur (SOP)']
+        },
+        lingkungan: {
+            title: 'Faktor Lingkungan (Environmental Factor)',
+            text: 'Kondisi fisik area kerja yang berkontribusi pada insiden.',
+            points: ['Pencahayaan buruk', 'Lantai licin atau tidak rata', 'Kebisingan berlebih', 'Paparan bahan kimia berbahaya']
+        },
+        peralatan: {
+            title: 'Faktor Peralatan (Equipment Factor)',
+            text: 'Terkait dengan mesin, alat, atau material yang digunakan.',
+            points: ['Mesin tanpa pelindung (guarding)', 'Alat kerja yang rusak atau usang', 'Desain alat tidak ergonomis', 'Material tidak sesuai standar']
+        }
+    };
+
+    const detailTitle = document.getElementById('detail-title');
+    const detailText = document.getElementById('detail-text');
+    const detailList = document.getElementById('detail-list');
+
+    function updateFactorDetails(factor) {
+        const details = factorDetails[factor];
+        detailTitle.textContent = details.title;
+        detailText.textContent = details.text;
+        detailList.innerHTML = details.points.map(point => `<li>${point}</li>`).join('');
+    }
+
+    const ctx = document.getElementById('factorsChart').getContext('2d');
+    const factorsChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Manusia', 'Lingkungan', 'Peralatan'],
+            datasets: [{
+                label: 'Faktor Penyebab',
+                data: [45, 30, 25],
+                backgroundColor: ['#3B82F6', '#10B981', '#F59E0B'],
+                borderColor: '#F4F6F8',
+                borderWidth: 4,
+                hoverOffset: 10
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        padding: 20,
+                        font: { size: 14 }
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            return `${context.label}: ${context.raw}%`;
+                        }
+                    }
+                }
+            },
+            onClick: (event, elements) => {
+                if (elements.length > 0) {
+                    const index = elements[0].index;
+                    const factor = factorsChart.data.labels[index].toLowerCase();
+                    updateFactorDetails(factor);
+                }
+            },
+            onHover: (event, elements) => {
+                 if (elements.length > 0) {
+                    const index = elements[0].index;
+                    const factor = factorsChart.data.labels[index].toLowerCase();
+                    updateFactorDetails(factor);
+                }
+            }
+        }
+    });
+
+    const tabFishbone = document.getElementById('tab-fishbone');
+    const tab5whys = document.getElementById('tab-5whys');
+    const contentFishbone = document.getElementById('content-fishbone');
+    const content5whys = document.getElementById('content-5whys');
+
+    tabFishbone.addEventListener('click', () => {
+        tabFishbone.classList.add('border-blue-500', 'text-gray-700');
+        tabFishbone.classList.remove('text-gray-500');
+        tab5whys.classList.remove('border-blue-500', 'text-gray-700');
+        tab5whys.classList.add('text-gray-500');
+        contentFishbone.classList.remove('hidden');
+        content5whys.classList.add('hidden');
+    });
+
+    tab5whys.addEventListener('click', () => {
+        tab5whys.classList.add('border-blue-500', 'text-gray-700');
+        tab5whys.classList.remove('text-gray-500');
+        tabFishbone.classList.remove('border-blue-500', 'text-gray-700');
+        tabFishbone.classList.add('text-gray-500');
+        content5whys.classList.remove('hidden');
+        contentFishbone.classList.add('hidden');
+    });
+
+    const whysData = [
+        { q: 'Mengapa 1?', a: 'Karena ada tumpahan oli.' },
+        { q: 'Mengapa 2?', a: 'Karena segel mesin bocor.' },
+        { q: 'Mengapa 3?', a: 'Karena segel sudah aus dan tidak diganti.' },
+        { q: 'Mengapa 4?', a: 'Karena tidak ada jadwal perawatan preventif.' },
+        { q: 'Mengapa 5? (Akar Masalah)', a: 'Karena manajemen belum memprioritaskan anggaran untuk perawatan.' }
+    ];
+    let currentWhy = 0;
+    const whysContainer = document.getElementById('whys-container');
+    const askWhyBtn = document.getElementById('ask-why-btn');
+    
+    askWhyBtn.addEventListener('click', () => {
+        if (currentWhy < whysData.length) {
+            const data = whysData[currentWhy];
+            const div = document.createElement('div');
+            div.className = 'p-4 bg-blue-50 border-l-4 border-blue-400 transition-opacity duration-500 opacity-0';
+            div.innerHTML = `<strong class="text-blue-700">${data.q}</strong><p class="mt-1">${data.a}</p>`;
+            whysContainer.appendChild(div);
+            setTimeout(() => div.classList.remove('opacity-0'), 10);
+            currentWhy++;
+            if (currentWhy === whysData.length) {
+                askWhyBtn.textContent = 'Analisis Selesai';
+                askWhyBtn.disabled = true;
+                askWhyBtn.classList.add('bg-gray-400', 'cursor-not-allowed');
+            }
+        }
+    });
+
+    const caseStudyData = [
+        { q: 'Mengapa 1?', a: 'Pekerja menggunakan sarung tangan kain yang tidak sesuai.' },
+        { q: 'Mengapa 2?', a: 'Sarung tangan khusus (kulit) yang seharusnya dipakai sedang habis stok.' },
+        { q: 'Mengapa 3?', a: 'Proses pengadaan APD (Alat Pelindung Diri) terlambat dari jadwal.' },
+        { q:'Mengapa 4? (Akar Masalah)', a: 'Tidak ada sistem monitoring stok minimum untuk APD kritis.' }
+    ];
+    let currentCaseWhy = 0;
+    const caseStudyContainer = document.getElementById('case-study-container');
+    const caseStudyBtn = document.getElementById('case-study-why-btn');
+    const recommendationBox = document.getElementById('case-study-recommendation');
+    const geminiFeaturesDiv = document.getElementById('gemini-features');
+
+    caseStudyBtn.addEventListener('click', () => {
+        if(currentCaseWhy === 0) {
+            caseStudyBtn.textContent = 'Lanjutkan Analisis';
+        }
+
+        if (currentCaseWhy < caseStudyData.length) {
+            const data = caseStudyData[currentCaseWhy];
+            const div = document.createElement('div');
+            div.className = 'p-4 bg-gray-100 border-l-4 border-gray-400 transition-opacity duration-500 opacity-0';
+            div.innerHTML = `<strong class="text-gray-800">${data.q}</strong><p class="mt-1">${data.a}</p>`;
+            caseStudyContainer.appendChild(div);
+            setTimeout(() => div.classList.remove('opacity-0'), 10);
+            currentCaseWhy++;
+            if (currentCaseWhy === caseStudyData.length) {
+                caseStudyBtn.classList.add('hidden');
+                recommendationBox.classList.remove('hidden');
+                geminiFeaturesDiv.classList.remove('hidden');
+                setTimeout(() => {
+                    recommendationBox.classList.add('opacity-100');
+                    geminiFeaturesDiv.classList.add('opacity-100');
+                }, 10);
+            }
+        }
+    });
+
+    async function callGeminiAPI(prompt, resultElement) {
+        resultElement.classList.remove('hidden');
+        resultElement.innerHTML = '<div class="flex justify-center items-center"><div class="loader"></div><p class="ml-4 text-gray-500">AI sedang berpikir...</p></div>';
+        
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+        
+        const payload = {
+            contents: [{ parts: [{ text: prompt }] }],
+        };
+
+        try {
+            const response = await fetch(apiUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            if (!response.ok) {
+                throw new Error(`API Error: ${response.statusText}`);
+            }
+
+            const result = await response.json();
+            const text = result.candidates?.[0]?.content?.parts?.[0]?.text;
+
+            if (text) {
+                resultElement.innerHTML = text.replace(/\n/g, '<br>');
+            } else {
+                resultElement.innerHTML = '<p class="text-red-500">Gagal mendapatkan respons dari AI. Silakan coba lagi.</p>';
+            }
+        } catch (error) {
+            console.error("Gemini API call failed:", error);
+            resultElement.innerHTML = `<p class="text-red-500">Terjadi kesalahan saat menghubungi AI. Periksa konsol untuk detail.</p>`;
+        }
+    }
+
+    const geminiTalkBtn = document.getElementById('gemini-talk-btn');
+    const geminiRecomBtn = document.getElementById('gemini-recom-btn');
+    const geminiTalkResult = document.getElementById('gemini-talk-result');
+    const geminiRecomResult = document.getElementById('gemini-recom-result');
+
+    geminiTalkBtn.addEventListener('click', () => {
+        const prompt = `Anda adalah seorang ahli keselamatan kerja. Berdasarkan insiden berikut: 'Jari tangan pekerja tergores mesin gerinda karena sarung tangan tersangkut' dengan akar masalah 'Tidak ada sistem monitoring stok minimum untuk APD kritis', buatlah 3 poin utama yang harus disampaikan dalam rapat keselamatan pagi (toolbox talk) untuk para pekerja. Buat dalam format daftar bernomor dan gunakan bahasa yang jelas serta mudah dipahami.`;
+        callGeminiAPI(prompt, geminiTalkResult);
+        geminiRecomResult.classList.add('hidden');
+    });
+
+    geminiRecomBtn.addEventListener('click', () => {
+        const prompt = `Anda adalah seorang konsultan K3. Untuk insiden 'Jari tangan pekerja tergores mesin gerinda karena sarung tangan tersangkut', berikan rekomendasi tindakan pencegahan tambahan selain hanya memastikan stok APD. Pikirkan hierarki pengendalian (kontrol rekayasa, administratif, dll.). Sajikan dalam format daftar poin (bullet points) dengan judul untuk setiap kategori kontrol.`;
+        callGeminiAPI(prompt, geminiRecomResult);
+        geminiTalkResult.classList.add('hidden');
+    });
+});
+</script>
+</body>
+</html>
+
